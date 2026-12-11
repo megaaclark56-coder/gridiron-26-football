@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gridiron 26 — 4P 2v2 Football</title>
+<title>Gridiron 26 — Online Football</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; user-select: none; }
   body { min-height: 100vh; padding: 8px 12px; background: #05080f; color: #f8fafc; display: flex; flex-direction: column; align-items: center; gap: 7px; }
@@ -15,6 +15,8 @@
   .mp-btn:hover { background: #1d4ed8; }
   .mp-btn.join { background: #dc2626; }
   .mp-btn.join:hover { background: #b91c1c; }
+  .mp-btn.role { background: #7c3aed; }
+  .mp-btn.role:hover { background: #6d28d9; }
   .mp-input { width: 118px; padding: 5px 9px; border: 1px solid #475569; border-radius: 6px; background: #05080f; color: #fbbf24; font-weight: 900; text-transform: uppercase; }
   #mp-status { color: #38bdf8; font-size: .79rem; font-weight: 800; }
   .code-badge { border: 1px dashed #fbbf24; border-radius: 6px; padding: 4px 9px; background: #1e293b; color: #fbbf24; font-weight: 900; letter-spacing: 1px; cursor: pointer; }
@@ -67,19 +69,19 @@
 </head>
 <body>
   <div id="multiplayer-bar">
-    <div class="mp-group"><button class="mp-btn" id="hostBtn">HOST 4P MATCH (2v2)</button><span id="roomCodeArea"></span></div>
-    <div id="mp-status">Local game • Host or join for online 2v2</div>
-    <div class="mp-group"><input id="joinCodeInput" class="mp-input" placeholder="ROOM CODE" maxlength="6" aria-label="Room code"><button class="mp-btn join" id="joinBtn">JOIN MATCH</button></div>
+    <div class="mp-group"><button class="mp-btn" id="hostBtn">HOST MATCH</button><span id="roomCodeArea"></span></div>
+    <div id="mp-status">Local game · Host or join with a 5-letter code</div>
+    <div class="mp-group"><input id="joinCodeInput" class="mp-input" placeholder="ROOM CODE" maxlength="5" aria-label="5-letter room code"><button class="mp-btn join" id="joinBtn">JOIN MATCH</button><button class="mp-btn role" id="roleBtn" hidden>SWITCH TO CO-OP WR1</button></div>
   </div>
   <div class="roster-strip">
-    <div class="slot-pill active-p1" id="slot1">P1 QB #12 · YOU</div>
-    <div class="slot-pill active-p2" id="slot2">P2 MLB #50 · AI</div>
-    <div class="slot-pill" id="slot3">P3 WR #81 · OPEN</div>
-    <div class="slot-pill" id="slot4">P4 CB #24 · OPEN</div>
+    <div class="slot-pill active-p1" id="slot1">P1 QB #12 · HOST</div>
+    <div class="slot-pill" id="slot2">P2 DEFENSE · CPU (AI)</div>
+    <div class="slot-pill" id="slot3">CO-OP WR1 #81 · CPU (AI)</div>
+    <div class="slot-pill" id="slot4">CB #24 · CPU (AI)</div>
   </div>
   <div id="scorebug">
     <div class="sb-teams"><div class="sb-team sb-home">OFFENSE <span class="sb-score" id="homeScore">0</span></div><div class="sb-team sb-away">DEFENSE <span class="sb-score" id="awayScore">0</span></div></div>
-    <div class="sb-center"><div class="sb-down" id="downDisplay">1ST &amp; 10 · OWN 25</div><div class="sb-clock" id="quarterDisplay">4-PLAYER 2v2 · 11v11</div></div>
+    <div class="sb-center"><div class="sb-down" id="downDisplay">1ST &amp; 10 · OWN 25</div><div class="sb-clock" id="quarterDisplay">P1 OFFENSE · CPU AI</div></div>
     <button class="sb-cam" id="camBtn">CAM: <span id="camLabel">MADDEN 3D</span> [C]</button>
   </div>
   <div class="viewport">
@@ -92,11 +94,10 @@
   </div>
   <div class="controls-strip">
     <strong>P1 QB:</strong> WASD move · [1–4] pass · SPACE hike/dive &nbsp;•&nbsp;
-    <strong>P2 MLB:</strong> Arrows move · SHIFT dive &nbsp;•&nbsp;
-    <strong>P3 WR:</strong> IJKL run route · SPACE dive &nbsp;•&nbsp;
-    <strong>P4 CB:</strong> TFGH move · SHIFT dive &nbsp;•&nbsp; <strong>Online:</strong> host opens a room; share the 6-letter code
+    <strong>P2 Defense:</strong> Arrows move · SHIFT dive &nbsp;•&nbsp;
+    <strong>Co-op WR1:</strong> IJKL run route · SPACE dive &nbsp;•&nbsp; <strong>Online:</strong> host shares the 5-letter room code; empty roles play as CPU
   </div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script>
 (() => {
   "use strict";
@@ -111,11 +112,11 @@
     { name:"Slant & Go", sub:"Quick · Separation", routes:[[10,-9],[20,-9],[39,-9]] }
   ];
   const colors = ["#38bdf8","#facc15","#4ade80","#f87171","#c084fc"];
-  const names = ["P1 QB #12","P2 MLB #50","P3 WR #81","P4 CB #24"];
+  const names = ["P1 QB #12","P2 Defense","Co-op WR1 #81","CPU CB #24"];
   const slotColors = ["#facc15","#ff2a5f","#22d3ee","#fb923c"];
-  let selectedPlay = 0, cameraMode = 0, peer = null, isHost = true, localSlot = 1;
-  let connections = new Map(), slotByPeer = new Map(), remoteSlots = new Set(), inputs = [null, {}, {}, {}, {}];
-  let game = freshGame(), lastFrame = performance.now(), lastBroadcast = 0;
+  let selectedPlay = 0, cameraMode = 0, mqttClient = null, roomCode = "", roomTopic = "", clientId = "", isHost = true, localSlot = 1;
+  let slotByPeer = new Map(), lastSeen = new Map(), remoteSlots = new Set(), inputs = [null, {}, {}, {}, {}];
+  let game = freshGame(), lastFrame = performance.now(), lastBroadcast = 0, lastHeartbeat = 0, lastJoinAt = 0, lastStateAt = 0, joinStartedAt = 0;
   let keys = new Set(), bannerTimer = 0, netTimer = null;
   const $ = id => document.getElementById(id);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -238,19 +239,19 @@
   function updateScorebug() {
     $("homeScore").textContent=game.score[0]; $("awayScore").textContent=game.score[1];
     $("downDisplay").textContent=`${game.down}${ordinalSuffix(game.down)} & ${game.toGo} · ${game.line<50?"OWN "+Math.round(game.line):"OPP "+Math.round(100-game.line)}`;
-    $("quarterDisplay").textContent=game.phase==="live"?"BALL IN PLAY":"4-PLAYER 2v2 · 11v11";
+    $("quarterDisplay").textContent=game.phase==="live"?"BALL IN PLAY":"P1 OFFENSE · CPU AI";
     $("pbTitle").textContent=game.phase==="select"?"P1 Offense — Select play [1–5] & Hike [SPACE]":game.phase==="live"?"LIVE — Pass with [1–4], control receiver with [IJKL]":"Play stopped — [SPACE] Next Play";
   }
   function sendAction(action) {
     if(isHost) { handleAction(1,action); return; }
-    if(peer&&connections.has("host")) connections.get("host").send({type:"action",action});
+    publishRoom("client/" + clientId + "/action", {action});
   }
   function handleAction(slot, action) {
     if(!action) return;
     if(action.type==="play"&&slot===1) choosePlay(action.play,false);
     else if(action.type==="hike") hike(slot);
     else if(action.type==="dive") dive(slot);
-    else if(action.type==="pass") pass(action.receiver);
+    else if(action.type==="pass"&&slot===1) pass(action.receiver);
     else if(action.type==="reset"&&game.phase!=="live") nextDrive();
   }
   function localInput(slot) {
@@ -297,7 +298,8 @@
         const targetX=game.line-3+route[0]*progress+(p.n>4?8:0);
         const targetY=clamp(62+p.n*27+route[1]*progress*2,8,392);
         steer(p,targetX,targetY,dt,2.25);
-      } else if(p.team==="d"&&p.n>1&&carrier) {
+      } else if(p.team==="d"&&carrier) {
+        if((p.id==="d0"&&slotByPeerHas(2))||(p.id==="d1"&&slotByPeerHas(4))) return;
         const targetX=carrier.x+Math.min(3,carrier.team==="d"?-3:1);
         steer(p,targetX,carrier.y+(p.n-5)*12,dt,1.9);
       }
@@ -342,16 +344,19 @@
   }
   function broadcastState() {
     const snapshot={type:"state",game,slots:[...slotByPeer.entries()].map(([id,slot])=>({id,slot}))};
-    connections.forEach(conn=>{if(conn.open)conn.send(snapshot);});
+    publishRoom("state",snapshot);
   }
   function renderRoster() {
     for(let n=1;n<=4;n++) {
-      const connected=n===1&&isHost||n===localSlot&&!isHost||[...slotByPeer.values()].includes(n)||remoteSlots.has(n);
+      const connected=n===1||n===localSlot&&!isHost||[...slotByPeer.values()].includes(n)||remoteSlots.has(n);
       const el=$(`slot${n}`);
       el.className=`slot-pill${connected?` active-p${n}`:""}`;
-      const role=n===1?"QB":n===2?"MLB":n===3?"WR":"CB";
-      el.textContent=`P${n} ${role} · ${n===localSlot?(isHost?"HOST":"YOU"):connected?"CONNECTED":"OPEN"}`;
+      const role=n===1?"QB #12":n===2?"DEFENSE":n===3?"CO-OP WR1 #81":"CB #24";
+      const owner=n===1?(isHost?"HOST":"HOST"):n===localSlot&&!isHost?"YOU":connected?"CONNECTED":"CPU (AI)";
+      el.textContent=`${n===1?"P1":n===2?"P2":n===3?"WR1":"CB"} ${role} · ${owner}`;
     }
+    $("roleBtn").hidden=isHost||localSlot<2;
+    $("roleBtn").textContent=localSlot===3?"SWITCH TO DEFENSE":"SWITCH TO CO-OP WR1";
   }
   function draw() {
     ctx.clearRect(0,0,W,H);
@@ -413,64 +418,177 @@
     });
   }
 
+  function randomToken(length, alphabet) {
+    const bytes=new Uint8Array(length);
+    if(window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for(let i=0;i<length;i++) bytes[i]=Math.floor(Math.random()*256);
+    return Array.from(bytes,byte=>alphabet[byte%alphabet.length]).join("");
+  }
+  function openMqtt() {
+    if(!window.mqtt?.connect) {
+      status("MQTT library failed to load; check your connection and reload.",true);
+      return false;
+    }
+    clientId=`gridiron26-${randomToken(20,"0123456789abcdef")}`;
+    mqttClient=window.mqtt.connect("wss://broker.emqx.io:8084/mqtt",{
+      clientId,clean:true,connectTimeout:10000,keepalive:30,reconnectPeriod:2000
+    });
+    mqttClient.on("error",err=>status(`MQTT error: ${err.message}`,true));
+    mqttClient.on("reconnect",()=>status("Reconnecting to MQTT broker…"));
+    mqttClient.on("offline",()=>status("MQTT broker connection lost; reconnecting…",true));
+    mqttClient.on("message",onMqttMessage);
+    return true;
+  }
+  function publishRoom(suffix,payload) {
+    if(!mqttClient?.connected||!roomTopic) return false;
+    mqttClient.publish(`${roomTopic}/${suffix}`,JSON.stringify(payload),{qos:0,retain:false},err=>{
+      if(err) status(`MQTT publish failed: ${err.message}`,true);
+    });
+    return true;
+  }
+  function subscribeRoom(topics) {
+    mqttClient.subscribe(topics,{qos:0},err=>{
+      if(err) status(`MQTT subscribe failed: ${err.message}`,true);
+    });
+  }
+  function onMqttMessage(topic,message) {
+    if(!roomTopic||!topic.startsWith(`${roomTopic}/`)) return;
+    let data;
+    try { data=JSON.parse(message.toString()); }
+    catch { status("Ignored an invalid room message.",true); return; }
+    const parts=topic.slice(roomTopic.length+1).split("/");
+    if(parts[0]==="client"&&parts.length===3) {
+      const sender=parts[1],type=parts[2];
+      if(!/^[a-z0-9-]{8,64}$/.test(sender)) return;
+      if(isHost) {
+        if(type==="join") {
+          if(!slotByPeer.has(sender)&&slotByPeer.size>=1) {
+            publishRoom(`client/${sender}/welcome`,{type:"full"});
+            return;
+          }
+          if(!slotByPeer.has(sender)) {
+            slotByPeer.set(sender,2);
+            inputs[2]={};
+            renderRoster();
+          }
+          lastSeen.set(sender,Date.now());
+          publishRoom(`client/${sender}/welcome`,{type:"welcome",slot:slotByPeer.get(sender),game});
+          status(`Hosting ${roomCode} · ${slotByPeer.size} player joined`);
+        } else if(type==="heartbeat"&&slotByPeer.has(sender)) {
+          lastSeen.set(sender,Date.now());
+        } else if(type==="leave") {
+          disconnectRemote(sender);
+        } else if(slotByPeer.has(sender)) {
+          const slot=slotByPeer.get(sender);
+          lastSeen.set(sender,Date.now());
+          if(type==="input") inputs[slot]=sanitizeInput(data.input);
+          if(type==="action") handleAction(slot,data.action);
+          if(type==="role"&&(data.slot===2||data.slot===3)) {
+            slotByPeer.set(sender,data.slot);
+            inputs[2]={};inputs[3]={};
+            publishRoom(`client/${sender}/welcome`,{type:"welcome",slot:data.slot,game});
+            renderRoster();
+          }
+        }
+      } else if(sender===clientId&&type==="welcome") {
+        if(data?.type==="full") {
+          localSlot=0;
+          status("That room is full.",true);
+        } else if(data?.type==="welcome"&&(data.slot===2||data.slot===3)) {
+          localSlot=data.slot;
+          if(data.game) game=data.game;
+          remoteSlots=new Set([1,data.slot]);
+          renderRoster();
+          status(`Connected to ${roomCode} · ${data.slot===2?"Defense":"Co-op WR1"}`);
+        }
+      }
+    } else if(!isHost&&parts[0]==="state"&&data?.type==="state"&&data.game) {
+      game=data.game;
+      remoteSlots=new Set([1,...(data.slots||[]).map(item=>item.slot)]);
+      lastStateAt=Date.now();
+      renderRoster();
+    }
+  }
+  function disconnectRemote(id) {
+    const slot=slotByPeer.get(id);
+    if(slot) inputs[slot]={};
+    slotByPeer.delete(id);
+    lastSeen.delete(id);
+    status(`Hosting ${roomCode} · waiting for a player`);
+    renderRoster();
+  }
+  function startNetworkLoop() {
+    netTimer=setInterval(()=>{
+      if(!mqttClient?.connected) return;
+      if(isHost) {
+        const now=Date.now();
+        for(const [id,last] of lastSeen) if(now-last>8000) disconnectRemote(id);
+        if(now-lastBroadcast>100) {
+          broadcastState();
+          lastBroadcast=now;
+        }
+      } else if(clientId) {
+        const now=Date.now();
+        if(localSlot<2) {
+          if(now-lastJoinAt>1500) {
+            publishRoom(`client/${clientId}/join`,{});
+            lastJoinAt=now;
+          }
+          if(now-joinStartedAt>10000&&now-lastJoinAt<1700) {
+            status(`No host response for ${roomCode} · check the code`);
+          }
+        } else {
+          if(now-lastHeartbeat>1500) {
+            publishRoom(`client/${clientId}/heartbeat`,{});
+            lastHeartbeat=now;
+          }
+          if(now-lastStateAt>8000) {
+            localSlot=0;remoteSlots.clear();renderRoster();
+            status("Host connection lost · trying to rejoin…",true);
+          }
+          if(localSlot>=2) publishRoom(`client/${clientId}/input`,{input:localInput(localSlot)});
+        }
+      }
+    },80);
+  }
   function hostGame() {
-    if(!window.Peer) { status("PeerJS failed to load; check your connection and reload.",true); return; }
     closeNetwork();
-    const code=Array.from({length:6},()=> "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random()*32)]).join("");
+    if(!openMqtt()) return;
+    roomCode=randomToken(5,"ABCDEFGHJKLMNPQRSTUVWXYZ");
+    roomTopic=`gridiron26/room/${roomCode}`;
     isHost=true;localSlot=1;
-    peer=new Peer(`gridiron-${code.toLowerCase()}`,{debug:1});
-    peer.on("open",()=>{
-      $("roomCodeArea").innerHTML=`<button class="code-badge" title="Copy room code">${code} ⧉</button>`;
-      $("roomCodeArea").firstChild.addEventListener("click",async()=>{
-        try { await navigator.clipboard.writeText(code); status("Room code copied — share it with your team."); }
-        catch { status(`Room code: ${code} (select and copy it)`); }
+    slotByPeer.clear();lastSeen.clear();
+    mqttClient.on("connect",()=>{
+      subscribeRoom(`${roomTopic}/client/+/+`);
+      const badge=document.createElement("button");
+      badge.className="code-badge";
+      badge.title="Copy room code";
+      badge.textContent=`${roomCode} ⧉`;
+      badge.addEventListener("click",async()=>{
+        try { await navigator.clipboard.writeText(roomCode); status("Room code copied — share it with your cousin."); }
+        catch { status(`Room code: ${roomCode} (select and copy it)`); }
       });
-      status(`Hosting ${code} · waiting for players`);
+      $("roomCodeArea").replaceChildren(badge);
+      status(`Hosting ${roomCode} · waiting for P2`);
     });
-    peer.on("connection",conn=>{
-      conn.on("open",()=>{
-        if(slotByPeer.size>=3){conn.send({type:"full"});conn.close();return;}
-        const slot=[2,3,4].find(n=>![...slotByPeer.values()].includes(n));
-        if(!slot)return;
-        connections.set(conn.peer,conn);slotByPeer.set(conn.peer,slot);
-        conn.send({type:"welcome",slot,game});
-        status(`Hosting · ${slotByPeer.size+1}/4 players connected`);renderRoster();
-        conn.on("data",data=>{
-          if(data?.type==="input") inputs[slot]=sanitizeInput(data.input);
-          if(data?.type==="action") handleAction(slot,data.action);
-        });
-        conn.on("close",()=>{connections.delete(conn.peer);slotByPeer.delete(conn.peer);inputs[slot]={};status(`Hosting · ${slotByPeer.size+1}/4 players connected`);renderRoster();});
-      });
-    });
-    peer.on("error",err=>status(`Network error: ${err.type||err.message}`,true));
+    startNetworkLoop();
     renderRoster();
   }
   function joinGame() {
-    if(!window.Peer){status("PeerJS failed to load; check your connection and reload.",true);return;}
     const code=$("joinCodeInput").value.trim().toUpperCase();
-    if(!/^[A-Z2-9]{6}$/.test(code)){status("Enter a valid 6-character room code.",true);return;}
-    closeNetwork();isHost=false;status(`Connecting to ${code}…`);
-    peer=new Peer({debug:1});
-    peer.on("open",()=>{
-      const conn=peer.connect(`gridiron-${code.toLowerCase()}`,{reliable:true});
-      connections.set("host",conn);
-      conn.on("open",()=>{status("Connected · syncing game");});
-      conn.on("data",data=>{
-        if(data?.type==="full"){status("That room is full.",true);conn.close();return;}
-        if(data?.type==="welcome"){localSlot=data.slot;game=data.game;renderRoster();status(`Connected to ${code} · Player ${localSlot}`);}
-        if(data?.type==="state"){game=data.game;remoteSlots=new Set([1,...(data.slots||[]).map(item=>item.slot)]);renderRoster();}
-      });
-      conn.on("close",()=>{status("Host connection closed.",true);});
-      conn.on("error",err=>status(`Connection error: ${err.message}`,true));
+    if(!/^[A-Z]{5}$/.test(code)){status("Enter a valid 5-letter room code.",true);return;}
+    closeNetwork();
+    if(!openMqtt()) return;
+    isHost=false;localSlot=0;roomCode=code;roomTopic=`gridiron26/room/${roomCode}`;
+    lastStateAt=Date.now();lastHeartbeat=0;lastJoinAt=0;joinStartedAt=Date.now();
+    mqttClient.on("connect",()=>{
+      subscribeRoom([`${roomTopic}/state`,`${roomTopic}/client/${clientId}/welcome`]);
+      status(`Connected to MQTT · joining ${code}…`);
+      publishRoom(`client/${clientId}/join`,{});
+      lastJoinAt=Date.now();
     });
-    peer.on("error",err=>status(`Network error: ${err.type||err.message}`,true));
-    netTimer=setInterval(()=>{
-      if(!peer||isHost||!connections.has("host")) return;
-      const conn=connections.get("host");
-      if(conn.open) {
-        conn.send({type:"input",input:localInput(localSlot)});
-      }
-    },50);
+    startNetworkLoop();
+    renderRoster();
   }
   function sanitizeInput(input) {
     if(!input||typeof input!=="object")return {};
@@ -478,10 +596,15 @@
   }
   function closeNetwork() {
     if(netTimer){clearInterval(netTimer);netTimer=null;}
-    connections.forEach(c=>{try{c.close();}catch{}});
-    connections.clear();slotByPeer.clear();remoteSlots.clear();inputs=[null,{}, {}, {}, {}];
-    if(peer){try{peer.destroy();}catch{}peer=null;}
+    if(mqttClient) {
+      if(!isHost&&clientId) publishRoom(`client/${clientId}/leave`,{});
+      mqttClient.end();
+      mqttClient=null;
+    }
+    slotByPeer.clear();lastSeen.clear();remoteSlots.clear();inputs=[null,{}, {}, {}, {}];
+    clientId="";roomCode="";roomTopic="";localSlot=1;
     $("roomCodeArea").textContent="";
+    $("roleBtn").hidden=true;
   }
   function onKeyDown(e) {
     const key=e.key.toLowerCase();
@@ -502,7 +625,11 @@
   function onKeyUp(e){keys.delete(e.key.toLowerCase());}
   $("hostBtn").addEventListener("click",hostGame);
   $("joinBtn").addEventListener("click",joinGame);
-  $("hikeBtn").addEventListener("click",hike);
+  $("roleBtn").addEventListener("click",()=>{
+    if(isHost||localSlot<2) return;
+    publishRoom(`client/${clientId}/role`,{slot:localSlot===2?3:2});
+  });
+  $("hikeBtn").addEventListener("click",()=>hike(localSlot));
   $("camBtn").addEventListener("click",()=>{cameraMode=1-cameraMode;$("camLabel").textContent=cameraMode?"TOP DOWN":"MADDEN 3D";});
   $("joinCodeInput").addEventListener("keydown",e=>{if(e.key==="Enter")joinGame();});
   window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);window.addEventListener("blur",()=>keys.clear());
