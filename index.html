@@ -17,6 +17,8 @@
   .mp-btn.join:hover { background: #b91c1c; }
   .mp-btn.role { background: #7c3aed; }
   .mp-btn.role:hover { background: #6d28d9; }
+  .mp-btn.controls-toggle { background: #334155; white-space: nowrap; }
+  .mp-btn.controls-toggle:hover { background: #475569; }
   .mp-input { width: 118px; padding: 5px 9px; border: 1px solid #475569; border-radius: 6px; background: #05080f; color: #fbbf24; font-weight: 900; text-transform: uppercase; }
   #mp-status { color: #38bdf8; font-size: .79rem; font-weight: 800; }
   .code-badge { border: 1px dashed #fbbf24; border-radius: 6px; padding: 4px 9px; background: #1e293b; color: #fbbf24; font-weight: 900; letter-spacing: 1px; cursor: pointer; }
@@ -53,6 +55,37 @@
   #banner small { display: block; margin-top: 4px; color: #e2e8f0; font-size: .75rem; letter-spacing: 0; }
   .controls-strip { margin-bottom: 4px; padding: 8px 12px; border: 1px solid #1f2937; border-radius: 8px; background: #111827; color: #cbd5e1; font-size: .74rem; line-height: 1.55; text-align: center; }
   .controls-strip strong { color: #fbbf24; }
+  #device-modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #020617d9; backdrop-filter: blur(7px); }
+  #device-modal[hidden] { display: none; }
+  .device-dialog { width: min(100%, 430px); padding: 28px; border: 1px solid #475569; border-radius: 18px; background: linear-gradient(145deg,#172033,#0b1220); box-shadow: 0 24px 80px #000b; text-align: center; }
+  .device-dialog h1 { margin-bottom: 8px; color: #f8fafc; font-size: clamp(1.35rem,5vw,1.8rem); }
+  .device-dialog p { margin-bottom: 22px; color: #94a3b8; font-size: .92rem; }
+  .device-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .device-option { min-height: 76px; padding: 12px; border: 1px solid #475569; border-radius: 12px; background: #1e293b; color: #f8fafc; font-weight: 850; cursor: pointer; }
+  .device-option:hover, .device-option:focus-visible { border-color: #38bdf8; background: #24364e; outline: 2px solid #38bdf8; outline-offset: 2px; }
+  #touch-controls { position: fixed; inset: auto 0 max(12px,env(safe-area-inset-bottom)) 0; z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+  #touch-controls[hidden] { display: none; }
+  #virtual-joystick { width: 124px; height: 124px; flex: 0 0 124px; position: relative; border: 2px solid #ffffff55; border-radius: 50%; background: #0f172acc; box-shadow: 0 5px 20px #0009; touch-action: none; pointer-events: auto; }
+  #virtual-joystick::before, #virtual-joystick::after { position: absolute; content: ""; background: #ffffff25; }
+  #virtual-joystick::before { top: 50%; left: 15%; width: 70%; height: 1px; }
+  #virtual-joystick::after { top: 15%; left: 50%; width: 1px; height: 70%; }
+  #joystick-knob { position: absolute; top: 50%; left: 50%; width: 46px; height: 46px; transform: translate(-50%,-50%); border: 2px solid #e2e8f0; border-radius: 50%; background: #38bdf899; box-shadow: 0 2px 12px #0009; pointer-events: none; }
+  #touch-actions { display: grid; grid-template-columns: repeat(2,minmax(78px,1fr)); gap: 8px; max-width: min(52vw,280px); pointer-events: auto; }
+  .touch-action { min-height: 58px; padding: 9px 10px; border: 1px solid #ffffff70; border-radius: 12px; background: #0f172aeF; color: #fff; font-size: .87rem; font-weight: 950; box-shadow: 0 4px 14px #0009; touch-action: manipulation; }
+  .touch-action:active { transform: scale(.96); background: #1d4ed8; }
+  .touch-action.primary { border-color: #4ade80; background: #166534ed; }
+  .touch-action.defense { border-color: #fb7185; background: #881337ed; }
+  @media (max-width: 700px) {
+    #touch-controls { padding: 0 8px; }
+    #virtual-joystick { width: 108px; height: 108px; flex-basis: 108px; }
+    #joystick-knob { width: 42px; height: 42px; }
+    #touch-actions { gap: 6px; max-width: min(58vw,255px); }
+    .touch-action { min-height: 52px; padding: 7px; font-size: .76rem; }
+  }
+  @media (max-width: 400px) {
+    #touch-actions { grid-template-columns: repeat(2,minmax(66px,1fr)); max-width: 58vw; }
+    .touch-action { min-height: 46px; font-size: .68rem; }
+  }
   @media (max-width: 700px) {
     body { padding: 5px; }
     #scorebug { flex-wrap: wrap; justify-content: center; }
@@ -71,7 +104,7 @@
   <div id="multiplayer-bar">
     <div class="mp-group"><button class="mp-btn" id="hostBtn">HOST MATCH</button><span id="roomCodeArea"></span></div>
     <div id="mp-status">Local game · Host or join with a 5-letter code</div>
-    <div class="mp-group"><input id="joinCodeInput" class="mp-input" placeholder="ROOM CODE" maxlength="5" aria-label="5-letter room code"><button class="mp-btn join" id="joinBtn">JOIN MATCH</button><button class="mp-btn role" id="roleBtn" hidden>SWITCH TO CO-OP WR1</button></div>
+    <div class="mp-group"><input id="joinCodeInput" class="mp-input" placeholder="ROOM CODE" maxlength="5" aria-label="5-letter room code"><button class="mp-btn join" id="joinBtn">JOIN MATCH</button><button class="mp-btn role" id="roleBtn" hidden>SWITCH TO CO-OP WR1</button><button class="mp-btn controls-toggle" id="controlsToggle" type="button">Controls: PC</button></div>
   </div>
   <div class="roster-strip">
     <div class="slot-pill active-p1" id="slot1">P1 QB #12 · HOST</div>
@@ -97,6 +130,22 @@
     <strong>P2 Defense:</strong> Arrows move · SHIFT dive &nbsp;•&nbsp;
     <strong>Co-op WR1:</strong> IJKL run route · SPACE dive &nbsp;•&nbsp; <strong>Online:</strong> host shares the 5-letter room code; empty roles play as CPU
   </div>
+  <div id="device-modal" role="dialog" aria-modal="true" aria-labelledby="devicePrompt">
+    <div class="device-dialog">
+      <h1 id="devicePrompt">What device are you playing on?</h1>
+      <p>Choose your control setup to get on the field.</p>
+      <div class="device-options">
+        <button class="device-option" id="pcChoice" type="button">PC / Keyboard</button>
+        <button class="device-option" id="phoneChoice" type="button">Phone / Touch</button>
+      </div>
+    </div>
+  </div>
+  <div id="touch-controls" hidden aria-label="Touch controls">
+    <div id="virtual-joystick" role="application" aria-label="Virtual joystick">
+      <div id="joystick-knob"></div>
+    </div>
+    <div id="touch-actions"></div>
+  </div>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script>
 (() => {
@@ -115,11 +164,76 @@
   const names = ["P1 QB #12","P2 Defense","Co-op WR1 #81","CPU CB #24"];
   const slotColors = ["#facc15","#ff2a5f","#22d3ee","#fb923c"];
   let selectedPlay = 0, cameraMode = 0, mqttClient = null, roomCode = "", roomTopic = "", clientId = "", isHost = true, localSlot = 1;
+  let phoneControls = false, pendingDeviceAction = null, touchInput = {dx:0,dy:0}, defensePlayer = 0, touchActionSignature = "";
   let slotByPeer = new Map(), lastSeen = new Map(), remoteSlots = new Set(), inputs = [null, {}, {}, {}, {}];
   let game = freshGame(), lastFrame = performance.now(), lastBroadcast = 0, lastHeartbeat = 0, lastJoinAt = 0, lastStateAt = 0, joinStartedAt = 0;
   let keys = new Set(), bannerTimer = 0, netTimer = null;
   const $ = id => document.getElementById(id);
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+  function requestDevice(action=null) {
+    pendingDeviceAction=action;
+    $("device-modal").hidden=false;
+    $("pcChoice").focus();
+  }
+  function selectDevice(mode) {
+    phoneControls=mode==="phone";
+    $("controlsToggle").textContent=`Controls: ${phoneControls?"Phone":"PC"}`;
+    $("device-modal").hidden=true;
+    renderTouchControls();
+    const action=pendingDeviceAction;
+    pendingDeviceAction=null;
+    if(action) action();
+  }
+  function renderTouchControls() {
+    const controls=$("touch-controls"), panel=$("touch-actions");
+    controls.hidden=!phoneControls;
+    if(!phoneControls) return;
+    const actions=[];
+    if(localSlot===1) {
+      if(game.phase==="select") actions.push(["HIKE","primary","hike"]);
+      if(game.phase==="live") {
+        actions.push(["DIVE / JUKE","primary","dive"]);
+        for(let receiver=1;receiver<=4;receiver++) actions.push([`PASS ${receiver}`,"",`pass-${receiver}`]);
+      }
+    } else if(localSlot===3) {
+      if(game.phase==="live") actions.push(["DIVE / JUKE","primary","dive"]);
+    } else if(localSlot===2||localSlot===4) {
+      actions.push(["SWITCH PLAYER","defense","switch"]);
+      if(game.phase==="live") actions.push(["DIVE TACKLE","defense","dive"]);
+      if(game.phase==="dead"||game.phase==="td") actions.push(["NEXT PLAY","primary","next"]);
+    }
+    const signature=`${localSlot}:${game.phase}:${actions.map(action=>action[2]).join(",")}`;
+    if(signature===touchActionSignature) return;
+    touchActionSignature=signature;
+    panel.replaceChildren();
+    actions.forEach(([label,style,action])=>{
+      const button=document.createElement("button");
+      button.type="button"; button.className=`touch-action ${style}`; button.textContent=label;
+      button.addEventListener("click",()=>{
+        if(action==="hike") sendAction({type:"hike"});
+        else if(action==="dive") sendAction({type:"dive"});
+        else if(action==="switch") defensePlayer=1-defensePlayer;
+        else if(action==="next") sendAction({type:"reset"});
+        else if(action.startsWith("pass-")) sendAction({type:"pass",receiver:Number(action.slice(5))});
+      });
+      panel.append(button);
+    });
+  }
+  function moveJoystick(event) {
+    const joystick=$("virtual-joystick"), rect=joystick.getBoundingClientRect();
+    const radius=rect.width*.42, dx=event.clientX-(rect.left+rect.width/2), dy=event.clientY-(rect.top+rect.height/2);
+    const distance=Math.hypot(dx,dy), scale=distance>radius?radius/distance:1;
+    touchInput={dx:clamp(dx*scale/radius,-1,1),dy:clamp(dy*scale/radius,-1,1)};
+    if(Math.hypot(touchInput.dx,touchInput.dy)<.12) touchInput={dx:0,dy:0};
+    $("joystick-knob").style.left=`${50+touchInput.dx*42}%`;
+    $("joystick-knob").style.top=`${50+touchInput.dy*42}%`;
+  }
+  function resetJoystick() {
+    touchInput={dx:0,dy:0};
+    $("joystick-knob").style.left="50%";
+    $("joystick-knob").style.top="50%";
+  }
 
   function freshGame() {
     const players = [];
@@ -187,10 +301,12 @@
     } else if(game.phase==="td"||game.phase==="dead") {
       nextDrive();
     } else if(game.phase==="live") dive(slot);
+    renderTouchControls();
   }
   function dive(slot) {
     if(!isHost||game.phase!=="live") return;
-    const defenderId=slot===2?"d0":slot===4?"d1":null;
+    const defenderIndex=slot===2?(inputs[2]?.player||0):slot===4?1:null;
+    const defenderId=defenderIndex===null?null:`d${defenderIndex}`;
     if(defenderId) {
       const defender=game.players.find(p=>p.id===defenderId);
       const carrier=game.players.find(p=>p.id===game.ball.holder);
@@ -233,7 +349,6 @@
       } else showBanner("TACKLED",`${game.down}${ordinalSuffix(game.down)} & ${game.toGo}`);
     }
     updateScorebug();
-    if(game.phase==="dead") setTimeout(()=>{if(isHost&&game.phase==="dead")setupPlay();},900);
   }
   function ordinalSuffix(n) { return n===1?"ST":n===2?"ND":n===3?"RD":"TH"; }
   function updateScorebug() {
@@ -241,6 +356,7 @@
     $("downDisplay").textContent=`${game.down}${ordinalSuffix(game.down)} & ${game.toGo} · ${game.line<50?"OWN "+Math.round(game.line):"OPP "+Math.round(100-game.line)}`;
     $("quarterDisplay").textContent=game.phase==="live"?"BALL IN PLAY":"P1 OFFENSE · CPU AI";
     $("pbTitle").textContent=game.phase==="select"?"P1 Offense — Select play [1–5] & Hike [SPACE]":game.phase==="live"?"LIVE — Pass with [1–4], control receiver with [IJKL]":"Play stopped — [SPACE] Next Play";
+    renderTouchControls();
   }
   function sendAction(action) {
     if(isHost) { handleAction(1,action); return; }
@@ -260,7 +376,8 @@
     else if(slot===2){up="arrowup";down="arrowdown";left="arrowleft";right="arrowright";}
     else if(slot===3){up="i";down="k";left="j";right="l";}
     else {up="t";down="g";left="f";right="h";}
-    return {dx:(keys.has(right)?1:0)-(keys.has(left)?1:0),dy:(keys.has(down)?1:0)-(keys.has(up)?1:0),dive:keys.has("shift")};
+    const touch=phoneControls&&slot===localSlot?touchInput:{dx:0,dy:0};
+    return {dx:clamp((keys.has(right)?1:0)-(keys.has(left)?1:0)+touch.dx,-1,1),dy:clamp((keys.has(down)?1:0)-(keys.has(up)?1:0)+touch.dy,-1,1),dive:keys.has("shift"),player:slot===2?defensePlayer:0};
   }
   function update() {
     const dt=Math.min(.05,(performance.now()-lastFrame)/1000); lastFrame=performance.now();
@@ -269,7 +386,7 @@
       for(let slot=1;slot<=4;slot++) {
         const input=slot===1?localInput(1):inputs[slot]||{};
         if(slot===1&&game.phase==="live"&&game.ball.holder==="o0") movePlayer("o0",input,dt,3.8);
-        if(slot===2&&game.phase==="live") movePlayer("d0",input,dt,3.3);
+        if(slot===2&&game.phase==="live") movePlayer(input.player===1?"d1":"d0",input,dt,3.3);
         if(slot===3&&game.phase==="live"&&game.ball.holder!=="o0") movePlayer("o1",input,dt,3.9);
         if(slot===4&&game.phase==="live") movePlayer("d1",input,dt,3.7);
       }
@@ -299,7 +416,7 @@
         const targetY=clamp(62+p.n*27+route[1]*progress*2,8,392);
         steer(p,targetX,targetY,dt,2.25);
       } else if(p.team==="d"&&carrier) {
-        if((p.id==="d0"&&slotByPeerHas(2))||(p.id==="d1"&&slotByPeerHas(4))) return;
+        if((p.id==="d0"&&slotByPeerHas(2)&&inputs[2]?.player!==1)||(p.id==="d1"&&slotByPeerHas(2)&&inputs[2]?.player===1)||(p.id==="d1"&&slotByPeerHas(4))) return;
         const targetX=carrier.x+Math.min(3,carrier.team==="d"?-3:1);
         steer(p,targetX,carrier.y+(p.n-5)*12,dt,1.9);
       }
@@ -357,6 +474,7 @@
     }
     $("roleBtn").hidden=isHost||localSlot<2;
     $("roleBtn").textContent=localSlot===3?"SWITCH TO DEFENSE":"SWITCH TO CO-OP WR1";
+    renderTouchControls();
   }
   function draw() {
     ctx.clearRect(0,0,W,H);
@@ -592,7 +710,7 @@
   }
   function sanitizeInput(input) {
     if(!input||typeof input!=="object")return {};
-    return {dx:clamp(Number(input.dx)||0,-1,1),dy:clamp(Number(input.dy)||0,-1,1),dive:!!input.dive};
+    return {dx:clamp(Number(input.dx)||0,-1,1),dy:clamp(Number(input.dy)||0,-1,1),dive:!!input.dive,player:input.player===1?1:0};
   }
   function closeNetwork() {
     if(netTimer){clearInterval(netTimer);netTimer=null;}
@@ -623,15 +741,23 @@
     keys.add(key);
   }
   function onKeyUp(e){keys.delete(e.key.toLowerCase());}
-  $("hostBtn").addEventListener("click",hostGame);
-  $("joinBtn").addEventListener("click",joinGame);
+  $("hostBtn").addEventListener("click",()=>requestDevice(hostGame));
+  $("joinBtn").addEventListener("click",()=>requestDevice(joinGame));
+  $("pcChoice").addEventListener("click",()=>selectDevice("pc"));
+  $("phoneChoice").addEventListener("click",()=>selectDevice("phone"));
+  $("controlsToggle").addEventListener("click",()=>selectDevice(phoneControls?"pc":"phone"));
   $("roleBtn").addEventListener("click",()=>{
     if(isHost||localSlot<2) return;
     publishRoom(`client/${clientId}/role`,{slot:localSlot===2?3:2});
   });
   $("hikeBtn").addEventListener("click",()=>hike(localSlot));
   $("camBtn").addEventListener("click",()=>{cameraMode=1-cameraMode;$("camLabel").textContent=cameraMode?"TOP DOWN":"MADDEN 3D";});
-  $("joinCodeInput").addEventListener("keydown",e=>{if(e.key==="Enter")joinGame();});
+  $("joinCodeInput").addEventListener("keydown",e=>{if(e.key==="Enter")requestDevice(joinGame);});
+  const joystick=$("virtual-joystick");
+  joystick.addEventListener("pointerdown",e=>{joystick.setPointerCapture(e.pointerId);moveJoystick(e);});
+  joystick.addEventListener("pointermove",e=>{if(joystick.hasPointerCapture(e.pointerId))moveJoystick(e);});
+  joystick.addEventListener("pointerup",resetJoystick);
+  joystick.addEventListener("pointercancel",resetJoystick);
   window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);window.addEventListener("blur",()=>keys.clear());
   canvas.addEventListener("click",e=>{
     if(game.phase!=="live")return;
@@ -639,7 +765,7 @@
     let receiver=game.players.filter(p=>p.team==="o"&&p.n>0&&p.n<5).sort((a,b)=>Math.hypot(a.x-(x-64)/9.92*100,a.y-(y-95)/.8125*400)-Math.hypot(b.x-(x-64)/9.92*100,b.y-(y-95)/.8125*400))[0];
     if(receiver)pass(receiver.n);
   });
-  drawPlaybook();setupPlay();renderRoster();requestAnimationFrame(update);
+  drawPlaybook();setupPlay();renderRoster();requestDevice();requestAnimationFrame(update);
 })();
 </script>
 </body>
